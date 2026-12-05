@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgriSight HPC — Parallel Crop Telemetry</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-canvas: #09090b;
+            --bg-surface: #111113;
+            --bg-elevated: #18181b;
+            --border-subtle: #27272a;
+            --border-strong: #3f3f46;
+            --text-primary: #fafafa;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --accent-emerald: #10b981;
+            --accent-amber: #f59e0b;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            -webkit-font-smoothing: antialiased;
+            line-height: 1.5;
+        }
+
+        /* Top Navigation Bar */
+        .topbar {
+            border-bottom: 1px solid var(--border-subtle);
+            background: rgba(9, 9, 11, 0.85);
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+        .topbar-inner {
+            max-width: 1360px;
+            margin: 0 auto;
+            padding: 14px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .brand-mark {
+            width: 24px;
+            height: 24px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-elevated);
+            border-radius: 6px;
+            display: grid;
+            place-items: center;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--accent-emerald);
+        }
+        .brand-title {
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+        }
+        .brand-tag {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+
+        /* Upload Control */
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .file-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            padding: 7px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: border-color 0.15s, color 0.15s;
+            max-width: 220px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .file-label:hover {
+            border-color: var(--border-strong);
+            color: var(--text-primary);
+        }
+        input[type="file"] { display: none; }
+
+        .btn-primary {
+            background: var(--text-primary);
+            color: var(--bg-canvas);
+            font-family: var(--font-sans);
+            font-size: 12px;
+            font-weight: 600;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: opacity 0.15s;
+        }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-primary:disabled {
+            background: var(--bg-elevated);
+            color: var(--text-muted);
+            cursor: not-allowed;
+        }
+
+        /* Main Layout */
+        .workspace {
+            max-width: 1360px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+
+        /* Telemetry Strip */
+        .metrics-strip {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            background: var(--bg-surface);
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+        @media (max-width: 900px) {
+            .metrics-strip { grid-template-columns: repeat(2, 1fr); }
+        }
+        .metric-cell {
+            padding: 18px 20px;
+            border-right: 1px solid var(--border-subtle);
+        }
+        .metric-cell:last-child { border-right: none; }
+        .metric-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+        .metric-val {
+            font-family: var(--font-mono);
+            font-size: 24px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+        }
+        .metric-sub {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 6px;
+        }
+
+        /* Section Grid */
+        .grid-2col {
+            display: grid;
+            grid-template-columns: 1.45fr 1fr;
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+        @media (max-width: 1024px) {
+            .grid-2col { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .panel-bar {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--bg-elevated);
+        }
+        .panel-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+        }
+        .panel-meta {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        /* Interactive Comparison Viewport */
+        .viewport-tabs {
+            display: flex;
+            gap: 4px;
+            background: var(--bg-canvas);
+            padding: 3px;
+            border-radius: 6px;
+            border: 1px solid var(--border-subtle);
+        }
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 11px;
+            font-weight: 500;
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .tab-btn.active {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+        }
+
+        .compare-container {
+            position: relative;
+            width: 100%;
+            height: 410px;
+            overflow: hidden;
+            background: #000;
+            user-select: none;
+        }
+        .compare-container img {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .compare-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 50%;
+            height: 100%;
+            overflow: hidden;
+            border-right: 1px solid rgba(255, 255, 255, 0.85);
+        }
+        .compare-overlay img {
+            width: 100%;
+            max-width: none;
+        }
+        .slider-handle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 28px;
+            height: 28px;
+            background: var(--bg-canvas);
+            border: 1px solid var(--text-primary);
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--text-primary);
+            pointer-events: none;
+        }
+        .viewport-footer {
+            padding: 10px 16px;
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: var(--text-secondary);
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .legend-group { display: flex; gap: 16px; }
+        .legend-item { display: flex; align-items: center; gap: 6px; }
+        .swatch { width: 8px; height: 8px; border-radius: 2px; }
+
+        /* Stage Thumbnails */
+        .stage-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 16px;
+        }
+        .stage-row {
+            display: grid;
+            grid-template-columns: 120px 1fr;
+            gap: 14px;
+            padding: 10px;
+            border: 1px solid var(--border-subtle);
+            border-radius: 6px;
+            background: var(--bg-canvas);
+            align-items: center;
+        }
+        .stage-row img {
+            width: 120px;
+            height: 74px;
+            object-fit: cover;
+            border-radius: 4px;
+            border: 1px solid var(--border-subtle);
+        }
+        .stage-info h4 {
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 3px;
+        }
+        .stage-info p {
+            font-size: 11px;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+        .kernel-tag {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--text-muted);
+            margin-top: 5px;
+        }
+
+        /* Data Table & Benchmark Chart */
+        .benchmark-body {
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1.5fr;
+            gap: 24px;
+            align-items: start;
+        }
+        @media (max-width: 1024px) {
+            .benchmark-body { grid-template-columns: 1fr; }
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        th {
+            text-align: left;
+            font-weight: 500;
+            color: var(--text-muted);
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+        tr:last-child td { border-bottom: none; }
+        .chart-frame {
+            border: 1px solid var(--border-subtle);
+            border-radius: 6px;
+            overflow: hidden;
+            background: #fff;
+        }
+        .chart-frame img {
+            width: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-mark">OMP</div>
+                <span class="brand-title">AgriSight Parallel Vision Engine</span>
+                <span class="brand-tag">C++17 / OpenMP</span>
+            </div>
+
+            <div class="controls">
+                <label class="file-label" for="imageInput" id="fileNameDisplay">Select aerial frame...</label>
+                <input type="file" id="imageInput" accept="image/*" onchange="updateFileName()">
+                <button class="btn-primary" id="runBtn" onclick="uploadAndRun()">Execute Pipeline</button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="workspace">
+        <!-- Key Telemetry Strip -->
+        <section class="metrics-strip">
+            <div class="metric-cell">
+                <div class="metric-header">
+                    <span>Peak Speedup (8 Threads)</span>
+                    <span style="color: var(--accent-emerald); font-family: var(--font-mono); font-size: 11px;">VERIFIED</span>
+                </div>
+                <div class="metric-val" id="speedup">--</div>
+                <div class="metric-sub" id="time-compare">Serial vs. Parallel runtime</div>
+            </div>
+            <div class="metric-cell">
+                <div class="metric-header">
+                    <span>Healthy Canopy</span>
+                    <span class="swatch" style="background: #00e640;"></span>
+                </div>
+                <div class="metric-val" id="healthy">--</div>
+                <div class="metric-sub">ExG &gt; 45 (Chlorophyll dense)</div>
+            </div>
+            <div class="metric-cell">
+                <div class="metric-header">
+                    <span>Stressed / Dry Vegetation</span>
+                    <span class="swatch" style="background: #ffd600;"></span>
+                </div>
+                <div class="metric-val" id="stressed">--</div>
+                <div class="metric-sub">20 &lt; ExG &le; 45 (Irrigation flag)</div>
+            </div>
+            <div class="metric-cell">
+                <div class="metric-header">
+                    <span>Non-Crop / Soil / Sky</span>
+                    <span class="swatch" style="background: #71717a;"></span>
+                </div>
+                <div class="metric-val" id="soil">--</div>
+                <div class="metric-sub" id="workload">--</div>
+            </div>
+        </section>
+
+        <!-- Primary Inspection & Pipeline Breakdown -->
+        <section class="grid-2col">
+            <div class="panel">
+                <div class="panel-bar">
+                    <span class="panel-title">Interactive Spatial Inspection</span>
+                    <div class="viewport-tabs">
+                        <button class="tab-btn active" onclick="setOverlayMode('health', this)">Health Map Split</button>
+                        <button class="tab-btn" onclick="setOverlayMode('edges', this)">Sobel Edge Split</button>
+                    </div>
+                </div>
+                <div class="compare-container" id="compareBox">
+                    <img id="img-processed" src="crop_health_map.jpg" alt="Processed Output">
+                    <div class="compare-overlay" id="compareOverlay">
+                        <img id="img-raw" src="field.jpg" alt="Raw Input">
+                    </div>
+                    <div class="slider-handle" id="sliderHandle">&harr;</div>
+                </div>
+                <div class="viewport-footer">
+                    <span>Drag slider horizontally to inspect pixel-level segmentation accuracy</span>
+                    <div class="legend-group">
+                        <span class="legend-item"><i class="swatch" style="background:#00e640;"></i>Healthy</span>
+                        <span class="legend-item"><i class="swatch" style="background:#ffd600;"></i>Stressed</span>
+                        <span class="legend-item"><i class="swatch" style="background:#52525b;"></i>Soil/Sky</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-bar">
+                    <span class="panel-title">Execution Pipeline Stages</span>
+                    <span class="panel-meta">3 Kernels / Frame</span>
+                </div>
+                <div class="stage-stack">
+                    <div class="stage-row">
+                        <img id="thumb-raw" src="field.jpg" alt="Stage 1">
+                        <div class="stage-info">
+                            <h4>Stage 01 &middot; Gaussian Convolution</h4>
+                            <p>3&times;3 spatial smoothing filter suppressing high-frequency leaf and sensor noise prior to index evaluation.</p>
+                            <span class="kernel-tag">#pragma omp parallel for collapse(2)</span>
+                        </div>
+                    </div>
+                    <div class="stage-row">
+                        <img id="thumb-health" src="crop_health_map.jpg" alt="Stage 2">
+                        <div class="stage-info">
+                            <h4>Stage 02 &middot; Excess Green Index (ExG)</h4>
+                            <p>Computes 2G - R - B per pixel and aggregates class totals without race conditions.</p>
+                            <span class="kernel-tag">reduction(+:healthy,stressed,soil)</span>
+                        </div>
+                    </div>
+                    <div class="stage-row">
+                        <img id="thumb-edges" src="crop_edges.jpg" alt="Stage 3">
+                        <div class="stage-info">
+                            <h4>Stage 03 &middot; Sobel Gradient Operator</h4>
+                            <p>3&times;3 directional derivative kernels extracting furrow boundaries and crop row geometry.</p>
+                            <span class="kernel-tag">schedule(static) &middot; L1 Cache Aligned</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Quantitative Benchmarks -->
+        <section class="panel">
+            <div class="panel-bar">
+                <span class="panel-title">Thread Scalability & Scheduling Telemetry</span>
+                <span class="panel-meta">Synchronized via benchmark_results.csv</span>
+            </div>
+            <div class="benchmark-body">
+                <div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Config</th>
+                                <th>Runtime</th>
+                                <th>Speedup</th>
+                                <th>Efficiency</th>
+                            </tr>
+                        </thead>
+                        <tbody id="telemetryTable">
+                            <tr><td colspan="4" style="color: var(--text-muted);">Loading telemetry...</td></tr>
+                        </tbody>
+                    </table>
+
+                    <table style="margin-top: 20px;">
+                        <thead>
+                            <tr>
+                                <th>OpenMP Policy (8T)</th>
+                                <th>Runtime</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody id="schedTable">
+                            <tr><td colspan="3" style="color: var(--text-muted);">Loading scheduling data...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="chart-frame">
+                    <img id="img-chart" src="performance_charts.png" alt="Scaling Charts">
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let currentMode = 'health';
+        let latestCacheBust = '';
+
+        function updateFileName() {
+            const input = document.getElementById('imageInput');
+            const label = document.getElementById('fileNameDisplay');
+            label.innerText = input.files.length ? input.files[0].name : 'Select aerial frame...';
+        }
+
+        function setOverlayMode(mode, btn) {
+            currentMode = mode;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const target = mode === 'health' ? 'crop_health_map.jpg' : 'crop_edges.jpg';
+            document.getElementById('img-processed').src = target + latestCacheBust;
+        }
+
+        // Interactive Before/After Split Slider
+        const compareBox = document.getElementById('compareBox');
+        const compareOverlay = document.getElementById('compareOverlay');
+        const sliderHandle = document.getElementById('sliderHandle');
+        const rawImg = document.getElementById('img-raw');
+
+        function syncImageWidth() {
+            rawImg.style.width = compareBox.offsetWidth + 'px';
+        }
+        window.addEventListener('resize', syncImageWidth);
+
+        function moveSlider(clientX) {
+            const rect = compareBox.getBoundingClientRect();
+            let x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+            const pct = (x / rect.width) * 100;
+            compareOverlay.style.width = pct + '%';
+            sliderHandle.style.left = pct + '%';
+        }
+
+        compareBox.addEventListener('mousemove', e => moveSlider(e.clientX));
+        compareBox.addEventListener('touchmove', e => moveSlider(e.touches[0].clientX));
+
+        async function loadDashboard() {
+            latestCacheBust = '?t=' + new Date().getTime();
+            syncImageWidth();
+
+            try {
+                const res = await fetch('results.json' + latestCacheBust);
+                const data = await res.json();
+
+                document.getElementById('speedup').innerText = data.max_speedup.toFixed(2) + 'x';
+                document.getElementById('time-compare').innerText = `${data.serial_time.toFixed(2)}s serial -> ${data.best_parallel_time.toFixed(2)}s parallel`;
+                document.getElementById('healthy').innerText = data.healthy_pct.toFixed(2) + '%';
+                document.getElementById('stressed').innerText = data.stressed_pct.toFixed(2) + '%';
+                document.getElementById('soil').innerText = data.soil_pct.toFixed(2) + '%';
+                document.getElementById('workload').innerText = `${data.resolution} (${data.batch_size} frames)`;
+
+                const rawSrc = (data.input_image || 'field.jpg') + latestCacheBust;
+                document.getElementById('img-raw').src = rawSrc;
+                document.getElementById('thumb-raw').src = rawSrc;
+                document.getElementById('thumb-health').src = 'crop_health_map.jpg' + latestCacheBust;
+                document.getElementById('thumb-edges').src = 'crop_edges.jpg' + latestCacheBust;
+                document.getElementById('img-chart').src = 'performance_charts.png' + latestCacheBust;
+
+                const processedTarget = currentMode === 'health' ? 'crop_health_map.jpg' : 'crop_edges.jpg';
+                document.getElementById('img-processed').src = processedTarget + latestCacheBust;
+
+                // Populate Scheduling Table
+                document.getElementById('schedTable').innerHTML = `
+                    <tr><td>schedule(static)</td><td>${data.sched_static.toFixed(4)}s</td><td style="color:var(--text-secondary)">Uniform pixel load</td></tr>
+                    <tr><td>schedule(dynamic,16)</td><td>${data.sched_dynamic.toFixed(4)}s</td><td style="color:var(--text-secondary)">Queue sync overhead</td></tr>
+                    <tr><td>schedule(guided)</td><td>${data.sched_guided.toFixed(4)}s</td><td style="color:var(--text-secondary)">Adaptive chunking</td></tr>
+                `;
+
+                // Populate Thread Scaling CSV Table
+                const csvRes = await fetch('benchmark_results.csv' + latestCacheBust);
+                const csvText = await csvRes.text();
+                const rows = csvText.trim().split('\n').slice(1);
+                document.getElementById('telemetryTable').innerHTML = rows.map(r => {
+                    const [threads, time, speedup, eff] = r.split(',');
+                    const label = threads === '1' ? '1 Thread (Serial)' : `${threads} Threads`;
+                    return `<tr>
+                        <td>${label}</td>
+                        <td>${parseFloat(time).toFixed(4)}s</td>
+                        <td style="color: var(--accent-emerald)">${parseFloat(speedup).toFixed(2)}x</td>
+                        <td>${parseFloat(eff).toFixed(1)}%</td>
+                    </tr>`;
+                }).join('');
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function uploadAndRun() {
+            const fileInput = document.getElementById('imageInput');
+            if (!fileInput.files.length) {
+                alert("Select an aerial image file first.");
+                return;
+            }
+            const btn = document.getElementById('runBtn');
+            btn.disabled = true;
+            btn.innerText = "Running OpenMP...";
+
+            const formData = new FormData();
+            formData.append('image', fileInput.files[0]);
+
+            fetch('/upload', { method: 'POST', body: formData })
+                .then(res => res.json())
+                .then(() => {
+                    loadDashboard();
+                    btn.disabled = false;
+                    btn.innerText = "Execute Pipeline";
+                })
+                .catch(() => {
+                    alert("Execution failed. Ensure python server.py is running.");
+                    btn.disabled = false;
+                    btn.innerText = "Execute Pipeline";
+                });
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "input_image": "uploaded_field.jpg",
+  "resolution": "800 x 800",
+  "batch_size": 20,
+  "healthy_pct": 38.1709,
+  "stressed_pct": 27.0884,
+  "soil_pct": 34.7406,
+  "serial_time": 0.51,
+  "best_parallel_time": 0.129,
+  "max_speedup": 3.95349,
+  "sched_static": 0.129,
+  "sched_dynamic": 0.17,
+  "sched_guided": 0.123
+}
